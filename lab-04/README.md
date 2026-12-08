@@ -1,90 +1,62 @@
-# Лабораторна робота 4 — внесок Стаса
+# Лабораторна робота 4 — локальне середовище та CI
 
-Командні форки — [API](https://github.com/StanislavHst/withlist-api) і [UI](https://github.com/StanislavHst/wishlist-ui).
+[Умова лабораторної](https://github.com/nromanen/devops-univer-2026/tree/main/labs/lab-04) · Командні репозиторії: [API](https://github.com/StanislavHst-devops/withlist-api) і [UI](https://github.com/StanislavHst-devops/wishlist-ui).
 
-Я підготував локальний запуск API та UI, налаштував Python 3.11, Ruff і два pytest-тести. Один перевіряє health без PostgreSQL, другий створює запис у тестовій PostgreSQL та отримує його через HTTP API. Після тесту створені записи видаляються.
+## Мій внесок
 
-API-конвеєр має окремі jobs API lint і API tests, кеш залежностей та PostgreSQL/Redis із перевірками готовності. Тести запускаються після лінтера. Для локального підключення додано DB_SSLMODE. Створення таблиць виконується окремою командою перед запуском застосунку.
+- У [API PR #1](https://github.com/StanislavHst-devops/withlist-api/pull/1) налаштував локальні змінні середовища, Python 3.11, Ruff, pytest і конвеєр із jobs `API lint` → `API tests`. PostgreSQL 16 і Redis 7 у тестовому job мають перевірки готовності; залежності Python кешуються. Один тест перевіряє `/health`, другий створює записи у тестовій PostgreSQL, читає список через HTTP API та видаляє тестові записи.
+- У [UI PR #1](https://github.com/StanislavHst-devops/wishlist-ui/pull/1) додав приклад локальної адреси API `VITE_API_BASE=http://localhost:8001`. **Цей PR станом на 8 грудня 2026 року відкритий, його зміни не входять до `main` UI.**
+- Перевірив локальний запуск двох застосунків із PostgreSQL та Redis. Відокремив тестову базу `wishlist_test` від робочої `wishlist`.
 
-Зміни — [API PR #1](https://github.com/StanislavHst/withlist-api/pull/1), [UI PR #1](https://github.com/StanislavHst/wishlist-ui/pull/1).
+UI CI (lint, перевірка типів, збірка) додав інший учасник у [UI PR #2](https://github.com/StanislavHst-devops/wishlist-ui/pull/2). Це спільний результат команди, а не мій код.
 
-## Встановлення на Windows
+## Відтворення локального запуску
 
-Потрібні Git, GitHub CLI, Docker Desktop, uv та Node.js 24. Docker Desktop має бути запущений.
-
-До злиття PR використовуйте наведені робочі гілки. Після злиття клонуйте main.
+Наведені команди відтворюють **історичні ревізії Lab 04**, а не поточний `main`, який згодом змінювався. Потрібні Git, Docker Desktop, [uv](https://docs.astral.sh/uv/), Node.js 24 і PowerShell. Docker Desktop має працювати. Паролі нижче створюються лише локально; `.env` не додавайте до Git.
 
 ```powershell
 mkdir devops-lab04
 cd devops-lab04
-git clone --branch codex/lab04-api-ci https://github.com/StanislavHst/withlist-api.git
-git clone --branch codex/lab04-local-env https://github.com/StanislavHst/wishlist-ui.git
+git clone https://github.com/StanislavHst-devops/withlist-api.git
+git clone https://github.com/StanislavHst-devops/wishlist-ui.git
 cd withlist-api
+git checkout 1ef4cc9a68f6d3449c59291e3d229bd00419a599
 uv python install 3.11
 uv venv --python 3.11 .venv
 uv pip install --python .venv/Scripts/python.exe -r requirements-dev.txt
 Copy-Item .env.example .env
-code .env
+notepad .env
 ```
 
-У .env задайте довільний локальний SECRET_KEY і однаковий власний пароль у DB_PASSWORD та POSTGRES_PASSWORD. Інші приклади вже відповідають портам цієї інструкції. Файл .env ігнорується Git.
+У `.env` встановіть довільний `SECRET_KEY` і **однаковий** власний пароль у `DB_PASSWORD` та `POSTGRES_PASSWORD`. Приклад уже задає `DB_HOST=127.0.0.1:5433`, `DB_SSLMODE=disable`, `REDIS_URL=redis://127.0.0.1:6380/0` та `ALLOWED_ORIGINS=http://localhost:5174`.
 
 ```powershell
 docker run -d --name lab04-postgres --env-file .env -p 127.0.0.1:5433:5432 postgres:16-alpine
 docker run -d --name lab04-redis -p 127.0.0.1:6380:6379 redis:7-alpine
 docker exec lab04-postgres pg_isready -U lab04 -d wishlist
 docker exec lab04-redis redis-cli ping
-```
-
-Продовжуйте після відповідей accepting connections і PONG. Якщо PostgreSQL ще запускається, повторіть pg_isready.
-
-```powershell
 docker exec lab04-postgres createdb -U lab04 wishlist_test
 .venv/Scripts/python.exe -c "from database import engine, Base; import models; Base.metadata.create_all(bind=engine)"
 .venv/Scripts/python.exe -m uvicorn main:app --port 8001
 ```
 
-Створення контейнерів і бази виконується один раз. При наступному запуску виконайте docker start lab04-postgres lab04-redis, перевірте готовність і запустіть uvicorn.
+Зачекайте відповідей `accepting connections` і `PONG` перед створенням тестової бази. Створення контейнерів і бази виконується один раз. Для наступного запуску використовуйте `docker start lab04-postgres lab04-redis`.
 
-В іншому терміналі перейдіть до сусідньої папки wishlist-ui.
+В іншому терміналі, із `devops-lab04`:
 
 ```powershell
-cd ../wishlist-ui
+cd wishlist-ui
+git checkout dee23438cd7aa1bfbd749597a6fe1f41bd615aef
 Copy-Item .env.example .env
 npm ci
 npm run dev -- --port 5174 --strictPort
 ```
 
-Відкрийте http://localhost:5174, зареєструйте користувача, увійдіть та створіть список у My Wishlists. Перезавантажте сторінку й переконайтеся, що він зберігся. API документація доступна за http://localhost:8001/docs. Для перегляду HTTP-запитів відкрийте F12 → Network.
+Відкрийте [UI](http://localhost:5174), зареєструйте користувача, створіть список і оновіть сторінку. [Swagger API](http://localhost:8001/docs) показує маршрути, а [health](http://localhost:8001/health) — стан залежностей. Це локальна перевірка, а не перевірка хмарного деплою.
 
-## Перевірки
+## Перевірені докази та межі
 
-З папки API при запущених PostgreSQL та Redis.
-
-```powershell
-.venv/Scripts/python.exe -m ruff check .
-.venv/Scripts/python.exe -m pytest -v
-```
-
-Перевірено 23 листопада 2026 — All checks passed і 2 passed. Health-тест також успішно пройшов із DB_HOST=127.0.0.1:1. Тестова база називається wishlist_test, її можна змінити через TEST_DB_NAME.
-
-Залежності виводять попередження про застарілі API SQLAlchemy, Pydantic і HTTPX. На цьому прогоні обидва тести пройшли.
-
-## Короткий запуск для показу
-
-Перший термінал, папка API.
-
-```powershell
-docker start lab04-postgres lab04-redis
-.venv/Scripts/python.exe -m ruff check .
-.venv/Scripts/python.exe -m pytest -v
-.venv/Scripts/python.exe -m uvicorn main:app --port 8001
-```
-
-Другий термінал, папка UI.
-
-```powershell
-npm run dev -- --port 5174 --strictPort
-```
-
-Результати — список у UI, Swagger, два успішні тести та API lint / API tests на сторінці PR. Якщо сервери вже працюють, використовуйте відкриті сторінки та виконайте лише Ruff і pytest.
+- [API CI на злитому коміті PR #1](https://github.com/StanislavHst-devops/withlist-api/actions/runs/45181061274) завершився успішно. У локальному прогоні 23 листопада 2026 року Ruff завершився без помилок, pytest показав `2 passed`; `/health` також пройшов із недоступною PostgreSQL. Для повтору з папки API виконайте `.venv/Scripts/python.exe -m ruff check .` і `.venv/Scripts/python.exe -m pytest -v` при запущених PostgreSQL та Redis.
+- [UI CI на злитому коміті PR #2](https://github.com/StanislavHst-devops/wishlist-ui/actions/runs/46743778854) завершився успішно. UI конфігурація з мого PR #1 при цьому лишається окремою відкритою зміною.
+- Локально перевірено збереження списку після оновлення сторінки. Це підтверджує роботу застосунків з локальною БД у вказаній конфігурації.
+- У цьому портфоліо немає окремого доказу скриншотів `docs/checks.md`, двох вимірів часу кешу чи повного набору rulesets для Lab 04. Сам факт успішного CI не підтверджує ці пункти умови.
